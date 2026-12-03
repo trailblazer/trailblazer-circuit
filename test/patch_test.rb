@@ -65,11 +65,11 @@ class PatchTest < Minitest::Spec
   end
 
   it "with something like Topology, we can hop over several ID segments
-via :processor_for_adds we can configure how the changes are applied to the current task.
+via :patch_strategy we can configure how the changes are applied to the current task.
 in this example, we only iterate from Topology to Topology. in the dsl gem, this approach is used.
-this tests {Patch.()}'s {:processor_for_adds} option.
+this tests {Patch.()}'s {:patch_strategy} option.
 " do
-    def my_adds_implementation_for_topology(topology, *adds)
+    def my_patch_strategy_for_topology(topology, *adds)
       id, node, action, target = adds[0]
 
       tw_id, op_id = id
@@ -82,7 +82,7 @@ this tests {Patch.()}'s {:processor_for_adds} option.
       # that's why we have to do two hops of Adds.(). The real Topology does that
       # in #step, too.
       if op_id
-        tw = topology.nodes.fetch(tw_id)
+        tw = topology.to_h.fetch(:nodes).fetch(tw_id)
 
         tw = Trailblazer::Circuit::Adds.(tw.task, [op_id, node, action, op_id])
 
@@ -98,7 +98,9 @@ this tests {Patch.()}'s {:processor_for_adds} option.
     end
 
     my_topology_class = Struct.new(:circuit) do
-      def nodes = circuit.nodes
+      # Introspect API.
+      def to_h = {nodes: circuit.nodes}
+
       # Acts-as-circuit
       def start_tuple = circuit.start_tuple
       def resolve(*args) = circuit.resolve(*args)
@@ -143,10 +145,10 @@ this tests {Patch.()}'s {:processor_for_adds} option.
           :before, :tw_verify
         ]
       ],
-      processor_for_adds: method(:my_adds_implementation_for_topology)
+      patch_strategy: method(:my_patch_strategy_for_topology)
     )
 
-    assert_equal my_patched_topology_node.task.nodes.fetch(:Create).task.is_a?(my_topology_class), true
+    assert_equal my_patched_topology_node.task.to_h[:nodes].fetch(:Create).task.is_a?(my_topology_class), true
 
     assert_run node: my_top_node, seq: [:a, :tw_b, :in, :tw_e, :f, :out], terminus: Object
     assert_run node: my_patched_topology_node, seq: [:a, :tw_b, :in, :tw_e, :tw_confirm, :f, :out], terminus: Object
