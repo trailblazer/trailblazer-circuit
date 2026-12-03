@@ -8,7 +8,7 @@ module Trailblazer
         def find_path(parent_node, segments)
           local_id, *segments = segments
 
-          node = parent_node.task.nodes[local_id]
+          node = parent_node.task.to_h.fetch(:nodes)[local_id] # DISCUSS: only works for nodes holding Circuit/Topology.
 
           return node if segments.empty?
 
@@ -19,7 +19,7 @@ module Trailblazer
 
 
         def find(node, path: [], &block)
-          nodes = node.task.nodes
+          nodes = node.task.nodes # FIXME.
 
           nodes.flat_map do |id, node|
             paths = []
