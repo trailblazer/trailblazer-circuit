@@ -1,6 +1,8 @@
 require "test_helper"
 
 class ConditionalResolverTest < Minitest::Spec
+  Any = Trailblazer::Circuit::Resolver::Signal::Any
+
   let(:my_resolver) { Trailblazer::Circuit::Resolver::Conditional.new([Object, Module], :a, :b) }
 
   it "can decide between two paths" do
@@ -19,12 +21,12 @@ class ConditionalResolverTest < Minitest::Spec
   end
 
   it "implements Adds interface" do
-    assert_equal my_resolver.values, [[:a, Object], [:a, Module], [:b, nil]]
+    assert_equal my_resolver.values, [[:a, Object], [:a, Module], [:b, Any]]
 
     # override existing
     my_new_resolver = my_resolver.merge(Object => [:c, Object])
 
-    assert_equal my_new_resolver.values, [[:c, Object], [:b, nil]] # DISCUSS: override all known signals?
+    assert_equal my_new_resolver.values, [[:c, Object], [:b, Any]] # DISCUSS: override all known signals?
     assert_equal my_new_resolver.fetch(Object), [:c, Object]
     assert_equal my_new_resolver.fetch("anything"), [:b, "anything"]
   end
@@ -42,11 +44,11 @@ class ConditionalResolverTest < Minitest::Spec
     end
 
     it "fallback id can be set via merging {nil}" do
-      merged_resolver = my_resolver.merge(nil => [:c, nil]) # DISCUSS: with a known signal, does that mean we want to override the entire path?
+      merged_resolver = my_resolver.merge(Any => [:c, Any]) # DISCUSS: with a known signal, does that mean we want to override the entire path?
 
       assert_equal merged_resolver.fetch(:Left), [:a, :Left]
       assert_equal merged_resolver.fetch(:Right), [:c, :Right]
-      assert_equal merged_resolver.fetch(nil), [:c, nil]
+      assert_equal merged_resolver.fetch(Any), [:c, Any]
     end
 
     it "TODO: what do we do when there multiple known signals?" do
@@ -65,15 +67,15 @@ class ConditionalResolverTest < Minitest::Spec
     it "{#merge} creates copy for known signal merge" do
       my_new_resolver = my_resolver.merge(:Left => [:c, :Left])
 
-      assert_equal my_resolver.values, [[:a, :Left], [:b, nil]]
-      assert_equal my_new_resolver.values, [[:c, :Left], [:b, nil]]
+      assert_equal my_resolver.values, [[:a, :Left], [:b, Any]]
+      assert_equal my_new_resolver.values, [[:c, :Left], [:b, Any]]
     end
 
     it "{#merge} creates copy for the fallback merge" do
-      my_new_resolver = my_resolver.merge(nil => [:c, nil])
+      my_new_resolver = my_resolver.merge(Any => [:c, Any])
 
-      assert_equal my_resolver.values, [[:a, :Left], [:b, nil]]
-      assert_equal my_new_resolver.values, [[:a, :Left], [:c, nil]]
+      assert_equal my_resolver.values, [[:a, :Left], [:b, Any]]
+      assert_equal my_new_resolver.values, [[:a, :Left], [:c, Any]]
     end
   end
 
@@ -95,17 +97,19 @@ class ConditionalResolverTest < Minitest::Spec
 end
 
 class FixedResolverTest < Minitest::Spec
+  Any = Trailblazer::Circuit::Resolver::Signal::Any
+
   let(:my_resolver) { Trailblazer::Circuit::Resolver::Fixed.new(:a) }
 
   it "implements {#fetch} and always returns {:a} along with the resolved/queried signal" do
     assert_equal my_resolver.fetch(Object), [:a, Object]
-    assert_equal my_resolver.fetch(nil), [:a, nil]
+    assert_equal my_resolver.fetch(Any), [:a, Any]
   end
 
   it "implements Adds interface: {#merge}" do
-    my_new_resolver = my_resolver.merge(nil => [:b, nil])
+    my_new_resolver = my_resolver.merge(Any => [:b, Any])
 
-    assert_equal my_resolver.values, [[:a, nil]]
-    assert_equal my_new_resolver.values, [[:b, nil]]
+    assert_equal my_resolver.values, [[:a, Any]]
+    assert_equal my_new_resolver.values, [[:b, Any]]
   end
 end

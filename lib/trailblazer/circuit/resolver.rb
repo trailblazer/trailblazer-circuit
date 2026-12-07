@@ -1,6 +1,11 @@
 module Trailblazer
   class Circuit
+    # A Resolver has to expose #merge and #values.
     module Resolver
+      module Signal
+        Any = Class.new # NOTE: this is not a signal, but a configuration (option) value.
+      end
+
       # Always return the same next_node_id, and pass on the original signal.
       class Fixed < Struct.new(:next_node_id)
         def fetch(signal)
@@ -13,8 +18,8 @@ module Trailblazer
           Fixed.new(next_node_id)
         end
 
-        def values # NOTE: experimental, needed in Adds. # DISCUSS: make it Adds:: ?
-          [[next_node_id, nil]]
+        def values
+          [[next_node_id, Signal::Any]]
         end
       end
 
@@ -35,7 +40,7 @@ module Trailblazer
             return self.class.new([signal], next_node_id, id_for_else)
           end
 
-          if signal.nil?
+          if signal == Signal::Any
             return self.class.new(known_signals, id_for_known_signal, next_node_id)
           end
 
@@ -45,7 +50,7 @@ module Trailblazer
         def values
           [
             *known_signals.collect { |signal| [id_for_known_signal, signal] },
-            [id_for_else, nil]
+            [id_for_else, Signal::Any]
           ]
         end
       end

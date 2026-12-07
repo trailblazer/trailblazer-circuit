@@ -67,7 +67,7 @@ module Trailblazer
       end
 
       # Place a new "node" on a connection by reconnecting the predecessor and then connecting new to "target".
-      def insert_with_predecessor(flow_map, nodes, inserted_id, inserted_node, insert_at_index, inbound_signal: nil, predecessor_id: nil, **options_for_resolver_builder)
+      def insert_with_predecessor(flow_map, nodes, inserted_id, inserted_node, insert_at_index, inbound_signal: Resolver::Signal::Any, predecessor_id: nil, **options_for_resolver_builder)
         # we're not the very first element, so
         # reconnect the {predecessor --inbound_signal--> new_node}.
         predecessor_resolver = flow_map[predecessor_id]
@@ -153,7 +153,7 @@ module Trailblazer
       #   }
       # end
 
-      def delete(flow_map, nodes, _, _, target_id, inbound_signal: nil, reuse_resolver: true, **)
+      def delete(flow_map, nodes, _, _, target_id, **)
         flow_ary_keys = flow_map.keys
         target_index = flow_ary_keys.index(target_id) # TODO: cleanup this!
 
