@@ -32,10 +32,11 @@ class PatchTest < Minitest::Spec
       ]
     )
 
+
     # patch two levels down.
     node_two_levels_patched = Trailblazer::Circuit::Node::Patch.(
       my_top_node,
-      [:abc],
+      [[], :abc],
       adds: [
         [
           :e,
@@ -45,10 +46,11 @@ class PatchTest < Minitest::Spec
       ]
     )
 
+puts "yooooo"
     # patch three levels down.
     node_three_levels_patched = Trailblazer::Circuit::Node::Patch.(
       my_top_node,
-      [:abc, :ab],
+      [[], :abc, :ab],
       adds: [
         [
           :e,
@@ -152,5 +154,31 @@ this tests {Patch.()}'s {:patch_strategy} option.
 
     assert_run node: my_top_node, seq: [:a, :tw_b, :in, :tw_e, :f, :out], terminus: Object
     assert_run node: my_patched_topology_node, seq: [:a, :tw_b, :in, :tw_e, :tw_confirm, :f, :out], terminus: Object
+  end
+end
+
+class PatchUnitTest < Minitest::Spec
+  it "what" do
+    path = [:model]
+
+    assert_equal Trailblazer::Circuit::Node::Patch.translate_path(path, strategy: Object, strategy_for_leaf: Module),
+      [Trailblazer::Circuit::Node::Patch::Option[[:model], Module]]
+  end
+
+  it do
+    path = [[:model, :"task_wrap.call_task"]]
+
+    assert_equal Trailblazer::Circuit::Node::Patch.translate_path(path, strategy: Object, strategy_for_leaf: Module),
+      [Trailblazer::Circuit::Node::Patch::Option[[:model, :"task_wrap.call_task"], Module]]
+  end
+
+  it do
+    path = [[:model, :"task_wrap.call_task"], :block_activity]
+
+    assert_equal Trailblazer::Circuit::Node::Patch.translate_path(path, strategy: Object, strategy_for_leaf: Module),
+      [
+        Trailblazer::Circuit::Node::Patch::Option[[:model, :"task_wrap.call_task"], Object],
+        Trailblazer::Circuit::Node::Patch::Option[[:block_activity], Module],
+      ]
   end
 end
