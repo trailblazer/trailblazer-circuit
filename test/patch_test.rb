@@ -32,11 +32,20 @@ class PatchTest < Minitest::Spec
       ]
     )
 
+    adds = [
+        [
+          :e,
+          Trailblazer::Circuit::Node[my_exec_context.method(:e), Trailblazer::Circuit::Task::Adapter::LibInterface],
+          :after, :c
+        ]
+      ]
 
     # patch two levels down.
     node_two_levels_patched = Trailblazer::Circuit::Node::Patch.(
       my_top_node,
-      [[], :abc],
+      [
+        :abc,
+      ],
       adds: [
         [
           :e,
@@ -45,12 +54,12 @@ class PatchTest < Minitest::Spec
         ]
       ]
     )
-
-puts "yooooo"
+# raise
+# puts "yooooo"
     # patch three levels down.
     node_three_levels_patched = Trailblazer::Circuit::Node::Patch.(
       my_top_node,
-      [[], :abc, :ab],
+      [:abc, :ab],
       adds: [
         [
           :e,
@@ -162,14 +171,20 @@ class PatchUnitTest < Minitest::Spec
     path = [:model]
 
     assert_equal Trailblazer::Circuit::Node::Patch.translate_path(path, strategy: Object, strategy_for_leaf: Module),
-      [Trailblazer::Circuit::Node::Patch::Option[[:model], Module]]
+      [
+        Trailblazer::Circuit::Node::Patch::Option[[:model], Object],
+        Trailblazer::Circuit::Node::Patch::Option[[], Module],
+      ]
   end
 
   it do
     path = [[:model, :"task_wrap.call_task"]]
 
     assert_equal Trailblazer::Circuit::Node::Patch.translate_path(path, strategy: Object, strategy_for_leaf: Module),
-      [Trailblazer::Circuit::Node::Patch::Option[[:model, :"task_wrap.call_task"], Module]]
+      [
+        Trailblazer::Circuit::Node::Patch::Option[[:model, :"task_wrap.call_task"], Object],
+        Trailblazer::Circuit::Node::Patch::Option[[], Module],
+      ]
   end
 
   it do
@@ -178,7 +193,8 @@ class PatchUnitTest < Minitest::Spec
     assert_equal Trailblazer::Circuit::Node::Patch.translate_path(path, strategy: Object, strategy_for_leaf: Module),
       [
         Trailblazer::Circuit::Node::Patch::Option[[:model, :"task_wrap.call_task"], Object],
-        Trailblazer::Circuit::Node::Patch::Option[[:block_activity], Module],
+        Trailblazer::Circuit::Node::Patch::Option[[:block_activity], Object],
+        Trailblazer::Circuit::Node::Patch::Option[[], Module],
       ]
   end
 end

@@ -5,12 +5,14 @@ module Trailblazer
         module_function
 
         module Strategy
-          def self.call(original_circuit, option_for_patched_child, patched_node_for_original_circuit)
-            id = option_for_patched_child.hop[0]
+          # def self.call(original_circuit, option_for_patched_child, patched_node_for_original_circuit)
+          def self.call(original_circuit, patched_child_node, hop)
+            id, _ = hop
+            puts id.inspect
 
             adds_instruction = [
               id,
-              patched_node_for_original_circuit,
+              patched_child_node,
               :replace, id
             ]
 
@@ -25,39 +27,34 @@ module Trailblazer
         end
 
         def call(node, path, adds:, strategy: Strategy, strategy_for_leaf: Strategy::Leaf.new(adds)) # the {:adds} is the user's patch. # TODO: rename to :patch.
-          translated_path = translate_path(path, strategy: strategy, strategy_for_leaf: strategy_for_leaf)
+          hops = translate_path(path, strategy: strategy, strategy_for_leaf: strategy_for_leaf)
 
-          patch_route = translated_path.collect.with_index do |option, index|
-            node_for_hop = Node::Introspect.find_path(node, option.hop) || node # FIXME: when the path is []
-
-            set = [
-              node,
-              node_for_hop,
-              translated_path[index + 1], # we need to find the ID for the next patch. in recursive implementation, this was easier.
-              option.strategy
-            ]
-
-            node = node_for_hop
-
-            set
-          end
-
-          # require "trailblazer/developer"
-
-          new_child_node = nil
-
-          patch_route.reverse.collect do |parent_node, node_for_hop, option, strategy|
-            puts "@@@@@x #{option.inspect} "
-            # Trailblazer::Developer.puts node_for_hop.task, task_wrap: true
-
-
-            new_circuit = strategy.(node_for_hop.task, option, new_child_node)
-
-            new_child_node = node_for_hop.merge(task: new_circuit)
-          end
-
-          return new_child_node
+          patch(node, hops)
         end
+
+        def patch(node, remaining_hops)
+          option_to_child, *remaining_hops = remaining_hops
+
+          hop_to_child, strategy = option_to_child.to_a
+
+          new_child_node =
+            if remaining_hops.any?
+              child_node = Node::Introspect.find_path(node, hop_to_child)
+
+              patch(child_node, remaining_hops)
+            else
+              nil
+            end
+
+          node = patch_node_with_strategy(node, strategy, hop_to_child, new_child_node)
+        end
+
+        def patch_node_with_strategy(node, strategy, hop_to_child, new_child_node)
+          new_circuit = strategy.(node.task, new_child_node, hop_to_child)
+
+          new_node = node.merge(task: new_circuit)
+        end
+
 
         Option = Struct.new(:hop, :strategy)
 
@@ -68,17 +65,13 @@ module Trailblazer
         end
 
         def translate_path(path, strategy_for_leaf:, strategy:)
-          *path, leaf = path
-
-          leaf = translate_hop(leaf, strategy_for_leaf)
-
           translated_path = path.collect do |hop|
             translate_hop(hop, strategy)
           end
 
-          translated_path << leaf
+          leaf = translate_hop(nil, strategy_for_leaf)
 
-          translated_path
+          [*translated_path, leaf]
         end
       end # Patch
     end
