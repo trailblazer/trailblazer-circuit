@@ -76,15 +76,20 @@ class PatchTest < Minitest::Spec
   end
 
   it "with something like Topology, we can hop over several ID segments
-via :patch_strategy we can configure how the changes are applied to the current task.
+via :strategy we can configure how the changes are applied to the current task.
 in this example, we only iterate from Topology to Topology. in the dsl gem, this approach is used.
-this tests {Patch.()}'s {:patch_strategy} option.
+this tests {Patch.()}'s {:strategy} option.
 " do
-    def my_patch_strategy_for_topology(topology, *adds)
-      id, node, action, target = adds[0]
+    my_leaf_strategy = Struct.new(:adds) do
+      def call(topology, child_node, hop_to_child)
+        new_circuit = Trailblazer::Circuit::Adds.(topology.circuit, *adds)
 
-      tw_id, op_id = id
+        topology.class.new(new_circuit)
+      end
+    end
 
+    def my_patch_strategy_for_topology(topology, child_node, hop_to_child)
+      tw_id, op_id = hop_to_child
       # we're mimicking the structure of a DSL Topology where a "step" is
       #
       #   tw
@@ -92,18 +97,14 @@ this tests {Patch.()}'s {:patch_strategy} option.
       #
       # that's why we have to do two hops of Adds.(). The real Topology does that
       # in #step, too.
-      if op_id
-        tw = topology.to_h.fetch(:nodes).fetch(tw_id)
+      tw = topology.to_h.fetch(:nodes).fetch(tw_id)
 
-        tw = Trailblazer::Circuit::Adds.(tw.task, [op_id, node, action, op_id])
+      tw = Trailblazer::Circuit::Adds.(tw.task, [op_id, child_node, :replace, op_id])
 
-        id = tw_id
-        node = Trailblazer::Circuit::Node[tw, Trailblazer::Circuit::Processor]
-        target = tw_id
-      end
+      node = Trailblazer::Circuit::Node[tw, Trailblazer::Circuit::Processor]
 
       # normally, we'd do step ..., replace: target here
-      new_circuit = Trailblazer::Circuit::Adds.(topology.circuit, [id, node, action, target])
+      new_circuit = Trailblazer::Circuit::Adds.(topology.circuit, [tw_id, node, :replace, tw_id])
 
       topology.class.new(new_circuit)
     end
@@ -117,26 +118,28 @@ this tests {Patch.()}'s {:patch_strategy} option.
       def resolve(*args) = circuit.resolve(*args)
     end
 
-    _, my_pipe = T.pipe(nil, # task_wrap
-      :a,
-      [:Create, my_topology_class.new(
-        T.pipe(:_Create, # call_task
-          :tw_b,
-          T.pipe(:tw_Validate, # task_wrap
-            :in,
-            [:Validate, my_topology_class.new(
-              T.pipe(:_Validate, # call_task
-                :tw_e,
-                T.pipe(:tw_verify,
-                  :f, # call_task
-                  :out,
-                )
-              )[1]
-            )]
-          ),
-        )[1],
-      )]
-    )
+    _, my_pipe = T.pipe(nil,
+      T.pipe(:tw_Create,
+        :in_a,
+        [:Create, my_topology_class.new(
+          T.pipe(nil,
+            :tw_b,
+            T.pipe(:tw_Validate, # task_wrap
+              :in,
+              [:Validate, my_topology_class.new(
+                T.pipe(nil, # call_task
+                  :tw_e,
+                  T.pipe(:tw_verify,
+                    :f, # call_task
+                    :out,
+                  )
+                )[1]
+              )]
+            ),
+          )[1]),]
+        )
+      )
+    # )
 
     my_top_topology = my_topology_class.new(my_pipe)
     my_top_node = Trailblazer::Circuit::Node[my_top_topology, Trailblazer::Circuit::Processor]
@@ -144,25 +147,28 @@ this tests {Patch.()}'s {:patch_strategy} option.
       # we traverse through the Activity and retrieve a particular nested thing (like :tw_Validate and :tw_verify), change that,
     # and then let the traversed Activity recompute from its "top" level.
     # this implies knowledge about the Activity's altering interface.
-    my_segments = [:Create, [:tw_Validate, :Validate]]
+    my_segments = [[:tw_Create, :Create], [:tw_Validate, :Validate]]
+
+    my_adds = [
+      [
+        :tw_confirm,
+        Trailblazer::Circuit::Node[T.def_task(:tw_confirm, success_signal: nil), Trailblazer::Circuit::Task::Adapter::LibInterface],
+        :before, :tw_verify
+      ]
+    ]
 
     my_patched_topology_node = Trailblazer::Circuit::Node::Patch.(
       my_top_node,
       my_segments,
-      adds: [
-        [
-          :tw_confirm,
-          Trailblazer::Circuit::Node[T.def_task(:tw_confirm, success_signal: nil), Trailblazer::Circuit::Task::Adapter::LibInterface],
-          :before, :tw_verify
-        ]
-      ],
-      patch_strategy: method(:my_patch_strategy_for_topology)
+      adds: nil,
+      strategy: method(:my_patch_strategy_for_topology),
+      strategy_for_leaf: my_leaf_strategy.new(my_adds),
     )
+    assert_equal my_patched_topology_node.task.class, my_topology_class
+    assert_equal my_patched_topology_node.task.to_h[:nodes].fetch(:tw_Create).task.nodes.fetch(:Create).task.is_a?(my_topology_class), true
 
-    assert_equal my_patched_topology_node.task.to_h[:nodes].fetch(:Create).task.is_a?(my_topology_class), true
-
-    assert_run node: my_top_node, seq: [:a, :tw_b, :in, :tw_e, :f, :out], terminus: Object
-    assert_run node: my_patched_topology_node, seq: [:a, :tw_b, :in, :tw_e, :tw_confirm, :f, :out], terminus: Object
+    assert_run node: my_top_node, seq: [:in_a, :tw_b, :in, :tw_e, :f, :out], terminus: Object
+    assert_run node: my_patched_topology_node, seq: [:in_a, :tw_b, :in, :tw_e, :tw_confirm, :f, :out], terminus: Object
   end
 end
 
