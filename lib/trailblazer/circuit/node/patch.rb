@@ -8,7 +8,6 @@ module Trailblazer
           # def self.call(original_circuit, option_for_patched_child, patched_node_for_original_circuit)
           def self.call(original_circuit, patched_child_node, hop)
             id, _ = hop
-            puts id.inspect
 
             adds_instruction = [
               id,
